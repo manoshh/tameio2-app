@@ -34,15 +34,15 @@ function archiveEntries(client, ids, settlementId) {
   return client.query('update ledger_entry set "settlementId" = $1, updated_date = now() where id = any($2::uuid[])', [settlementId, ids]);
 }
 
-// Ο μήνας μιας αρχειοθέτησης είναι ο μήνας στον οποίο ανήκουν οι εγγραφές — όχι
-// η στιγμή του κλεισίματος. Στη ροή του χρήστη το κλείσιμο γίνεται στις αρχές
-// του επόμενου μήνα, οπότε ο τίτλος πρέπει να δείχνει τον προηγούμενο. Τον
-// βγάζουμε από την πιο πρόσφατη ημερομηνία εγγραφής (μορφή 'YYYY-MM-DD').
-function periodFromEntries(entries, fallback) {
-  const dates = entries.map((e) => e.date).filter(Boolean).sort();
-  if (!dates.length) return fallback;
-  const [year, month] = dates[dates.length - 1].split('-');
-  return { month: Number(month), year: Number(year) };
+// Το κλείσιμο ανήκει πάντα στον προηγούμενο ημερολογιακό μήνα. Η ώρα Ελλάδας
+// αποτρέπει λάθος περίοδο γύρω από τα μεσάνυχτα λόγω UTC του server.
+function previousClosingPeriod(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Athens', year: 'numeric', month: 'numeric',
+  }).formatToParts(date);
+  const year = Number(parts.find((part) => part.type === 'year').value);
+  const month = Number(parts.find((part) => part.type === 'month').value);
+  return month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
 }
 
 async function createBotanicosSettlement(client, { month, year, balanceBefore, timestamp }) {
@@ -192,24 +192,21 @@ const OPERATIONS = {
 
       const now = new Date();
       const timestamp = now.toISOString();
-      const fallback = { month: now.getMonth() + 1, year: now.getFullYear() };
+      const { month, year } = previousClosingPeriod(now);
 
       const activeBotanicos = entries.filter((e) => e.module === 'botanicos' && !e.settlementId);
       const activePerson = entries.filter((e) => e.module === 'person' && !e.settlementId);
-      const period = periodFromEntries(activePerson, fallback);
-      const { month, year } = period;
 
       // 1) Ομαδοποίηση Βοτανικού. Στο postpone οι παλιές εγγραφές μπαίνουν
       // στο αρχείο και μένει μία νέα συγκεντρωτική ενεργή εγγραφή.
       if (botanicosBalance !== 0) {
-        const bp = periodFromEntries(activeBotanicos, fallback);
-        const bs = await createBotanicosSettlement(client, { month: bp.month, year: bp.year, balanceBefore: botanicosBalance, timestamp });
+        const bs = await createBotanicosSettlement(client, { month, year, balanceBefore: botanicosBalance, timestamp });
         await archiveEntries(client, activeBotanicos.map((e) => e.id), bs.id);
         if (botanicosAction === 'postpone') {
           await client.query(
             `insert into ledger_entry (module, amount, description, date, "settlementId", "carryOverSettlementId")
              values ('botanicos', $1, $2, $3, '', $4)`,
-            [botanicosBalance, carryLabel(bp.month, bp.year), timestamp.slice(0, 10), bs.id]
+            [botanicosBalance, carryLabel(month, year), timestamp.slice(0, 10), bs.id]
           );
         }
       }
@@ -322,7 +319,7 @@ const OPERATIONS = {
       const balanceBefore = sumActive(entries, (e) => e.module === 'botanicos');
 
       const now = new Date();
-      const period = periodFromEntries(active, { month: now.getMonth() + 1, year: now.getFullYear() });
+      const period = previousClosingPeriod(now);
       const bs = await createBotanicosSettlement(client, {
         month: period.month, year: period.year, balanceBefore, timestamp: now.toISOString(),
       });
