@@ -109,6 +109,7 @@ create table if not exists ledger_entry (
   "date"                  date not null,
   "settlementId"          text not null default '',
   "carryOverSettlementId" text not null default '',
+  "transferId"            text not null default '',
   created_date            timestamptz not null default now(),
   updated_date            timestamptz not null default now(),
   -- εγγραφή τύπου 'person' πρέπει να έχει πρόσωπο, 'botanicos' όχι
@@ -116,8 +117,13 @@ create table if not exists ledger_entry (
     check ((module = 'person' and person is not null) or (module = 'botanicos'))
 );
 
+-- Σύνδεση των δύο εγγραφών που δημιουργούνται για αλισβερίσι προσώπου ↔ Βοτανικού.
+-- Κενό στις συνηθισμένες εγγραφές, κοινό UUID στις δύο πλευρές της μεταφοράς.
+alter table ledger_entry add column if not exists "transferId" text not null default '';
+
 create index if not exists ledger_entry_module_idx        on ledger_entry (module);
 create index if not exists ledger_entry_settlement_idx    on ledger_entry ("settlementId");
+create index if not exists ledger_entry_transfer_idx      on ledger_entry ("transferId") where "transferId" <> '';
 create index if not exists ledger_entry_carryover_idx     on ledger_entry ("carryOverSettlementId");
 create index if not exists ledger_entry_date_idx          on ledger_entry ("date" desc);
 create index if not exists settlement_timestamp_idx       on settlement ("timestamp" desc);

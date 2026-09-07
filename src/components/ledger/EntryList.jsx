@@ -27,6 +27,13 @@ export default function EntryList({ entries, showPerson, onDelete }) {
                     μεταφορά
                   </Badge>
                 )}
+                {e.transferId && (
+                  <Badge variant="outline" className="text-xs bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-50">
+                    {e.module === 'botanicos'
+                      ? `Αυτόματη εγγραφή από ${partyInfo(e.person)?.name || 'πρόσωπο'}`
+                      : 'Αυτόματη εγγραφή στον Βοτανικό'}
+                  </Badge>
+                )}
               </div>
               <div className="text-xs text-stone-400">{fmtDate(e.date)}</div>
             </div>

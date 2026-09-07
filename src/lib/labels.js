@@ -75,8 +75,15 @@ export function owedInfo(key, value) {
  */
 export function directionOptions(key) {
   const party = REGISTRY[key];
-  return [
+  const options = [
     { value: 'paid_in', label: `Το Ταμείο χρωστάει ${party.indirect}` },
     { value: 'paid_out', label: `${party.subject} χρωστάει στο Ταμείο` },
   ];
+  if (key !== 'botanicos') {
+    options.push(
+      { value: 'botanicos_owes_person', label: `Ο Βοτανικός χρωστάει ${party.indirect}` },
+      { value: 'person_owes_botanicos', label: `${party.subject} χρωστάει στον Βοτανικό` },
+    );
+  }
+  return options;
 }

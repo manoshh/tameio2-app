@@ -77,6 +77,9 @@ export const settlements = {
   undoClose: (args) => rpc('/api/settlements', { op: 'undoClose', args }),
   botanicosSettle: () => rpc('/api/settlements', { op: 'botanicosSettle' }),
   undoBotanicos: () => rpc('/api/settlements', { op: 'undoBotanicos' }),
+  createBotanicosTransfer: (args) => rpc('/api/settlements', { op: 'createBotanicosTransfer', args }),
+  deleteLedgerEntry: (id) => rpc('/api/settlements', { op: 'deleteLedgerEntry', args: { id } }),
+  zeroLedgerEntries: (args) => rpc('/api/settlements', { op: 'zeroLedgerEntries', args }),
 };
 
 export const auth = {

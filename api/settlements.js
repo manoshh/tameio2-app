@@ -34,15 +34,15 @@ function archiveEntries(client, ids, settlementId) {
   return client.query('update ledger_entry set "settlementId" = $1, updated_date = now() where id = any($2::uuid[])', [settlementId, ids]);
 }
 
-// Το κλείσιμο ανήκει πάντα στον προηγούμενο ημερολογιακό μήνα. Η ώρα Ελλάδας
-// αποτρέπει λάθος περίοδο γύρω από τα μεσάνυχτα λόγω UTC του server.
-function previousClosingPeriod(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Athens', year: 'numeric', month: 'numeric',
-  }).formatToParts(date);
-  const year = Number(parts.find((part) => part.type === 'year').value);
-  const month = Number(parts.find((part) => part.type === 'month').value);
-  return month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
+// Ο μήνας μιας αρχειοθέτησης είναι ο μήνας στον οποίο ανήκουν οι εγγραφές — όχι
+// η στιγμή του κλεισίματος. Στη ροή του χρήστη το κλείσιμο γίνεται στις αρχές
+// του επόμενου μήνα, οπότε ο τίτλος πρέπει να δείχνει τον προηγούμενο. Τον
+// βγάζουμε από την πιο πρόσφατη ημερομηνία εγγραφής (μορφή 'YYYY-MM-DD').
+function periodFromEntries(entries, fallback) {
+  const dates = entries.map((e) => e.date).filter(Boolean).sort();
+  if (!dates.length) return fallback;
+  const [year, month] = dates[dates.length - 1].split('-');
+  return { month: Number(month), year: Number(year) };
 }
 
 async function createBotanicosSettlement(client, { month, year, balanceBefore, timestamp }) {
@@ -71,6 +71,37 @@ async function ensureSettlementOperationId(client) {
   await client.query('create unique index if not exists settlement_operation_id_idx on settlement ("operationId") where "operationId" is not null');
 }
 
+async function ensureTransferIdColumn(client) {
+  await client.query('alter table ledger_entry add column if not exists "transferId" text not null default \'\'');
+  await client.query('create index if not exists ledger_entry_transfer_idx on ledger_entry ("transferId") where "transferId" <> \'\'');
+}
+
+async function deleteEntryAndTransfer(client, id) {
+  await ensureTransferIdColumn(client);
+  const { rows } = await client.query(
+    'select id, "settlementId", "transferId" from ledger_entry where id = $1 for update',
+    [id]
+  );
+  const entry = rows[0];
+  if (!entry) throw new HttpError(404, 'Η εγγραφή δεν βρέθηκε');
+  if (entry.settlementId) throw new HttpError(400, 'Δεν μπορεί να διαγραφεί αρχειοθετημένη εγγραφή');
+
+  if (!entry.transferId) {
+    await client.query('delete from ledger_entry where id = $1', [id]);
+    return 1;
+  }
+
+  const linked = await client.query(
+    'select id, "settlementId" from ledger_entry where "transferId" = $1 for update',
+    [entry.transferId]
+  );
+  if (linked.rows.some((row) => row.settlementId)) {
+    throw new HttpError(409, 'Η συνδεδεμένη εγγραφή είναι στο αρχείο. Αναιρέστε πρώτα το αντίστοιχο κλείσιμο.');
+  }
+  const deleted = await client.query('delete from ledger_entry where "transferId" = $1', [entry.transferId]);
+  return deleted.rowCount;
+}
+
 const MONTH_NAMES = ['Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος', 'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
 
 function carryLabel(month, year) {
@@ -91,6 +122,57 @@ function normalizeDepositHistory(raw, contribution, paid) {
 }
 
 const OPERATIONS = {
+  async createBotanicosTransfer({ person, direction, amount, description, date }) {
+    if (!['manos', 'eirini'].includes(person)) throw new HttpError(400, 'Μη έγκυρο πρόσωπο');
+    if (!['botanicos_owes_person', 'person_owes_botanicos'].includes(direction)) {
+      throw new HttpError(400, 'Μη έγκυρη κατεύθυνση');
+    }
+    const value = round2(Number(amount));
+    if (!Number.isFinite(value) || value <= 0) throw new HttpError(400, 'Μη έγκυρο ποσό');
+    const text = String(description || '').trim();
+    if (!text) throw new HttpError(400, 'Η περιγραφή είναι υποχρεωτική');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new HttpError(400, 'Μη έγκυρη ημερομηνία');
+
+    return transaction(async (client) => {
+      await ensureTransferIdColumn(client);
+      const { rows: ids } = await client.query('select gen_random_uuid()::text as id');
+      const transferId = ids[0].id;
+      const personAmount = direction === 'botanicos_owes_person' ? value : -value;
+      const botanicosAmount = -personAmount;
+      const { rows } = await client.query(
+        `insert into ledger_entry
+          (module, person, amount, description, date, "settlementId", "carryOverSettlementId", "transferId")
+         values
+          ('person', $1, $2, $3, $4, '', '', $5),
+          ('botanicos', $1, $6, $3, $4, '', '', $5)
+         returning *`,
+        [person, personAmount, text, date, transferId, botanicosAmount]
+      );
+      return { transferId, entries: rows.map((row) => deserializeRow(LEDGER, row)) };
+    });
+  },
+
+  async deleteLedgerEntry({ id }) {
+    if (!id) throw new HttpError(400, 'Λείπει η εγγραφή');
+    return transaction(async (client) => ({ success: true, deleted: await deleteEntryAndTransfer(client, id) }));
+  },
+
+  async zeroLedgerEntries({ module, person }) {
+    if (!['person', 'botanicos'].includes(module)) throw new HttpError(400, 'Μη έγκυρο υπόλοιπο');
+    if (module === 'person' && !['manos', 'eirini'].includes(person)) throw new HttpError(400, 'Μη έγκυρο πρόσωπο');
+    return transaction(async (client) => {
+      await ensureTransferIdColumn(client);
+      const params = module === 'person' ? [module, person] : [module];
+      const condition = module === 'person'
+        ? 'module = $1 and person = $2 and "settlementId" = \'\''
+        : 'module = $1 and "settlementId" = \'\'';
+      const { rows } = await client.query(`select id from ledger_entry where ${condition} for update`, params);
+      let deleted = 0;
+      for (const row of rows) deleted += await deleteEntryAndTransfer(client, row.id);
+      return { success: true, deleted };
+    });
+  },
+
   async getCloseDraft() {
     return transaction(async (client) => {
       await ensureCloseDraftTable(client);
@@ -192,21 +274,24 @@ const OPERATIONS = {
 
       const now = new Date();
       const timestamp = now.toISOString();
-      const { month, year } = previousClosingPeriod(now);
+      const fallback = { month: now.getMonth() + 1, year: now.getFullYear() };
 
       const activeBotanicos = entries.filter((e) => e.module === 'botanicos' && !e.settlementId);
       const activePerson = entries.filter((e) => e.module === 'person' && !e.settlementId);
+      const period = periodFromEntries(activePerson, fallback);
+      const { month, year } = period;
 
       // 1) Ομαδοποίηση Βοτανικού. Στο postpone οι παλιές εγγραφές μπαίνουν
       // στο αρχείο και μένει μία νέα συγκεντρωτική ενεργή εγγραφή.
       if (botanicosBalance !== 0) {
-        const bs = await createBotanicosSettlement(client, { month, year, balanceBefore: botanicosBalance, timestamp });
+        const bp = periodFromEntries(activeBotanicos, fallback);
+        const bs = await createBotanicosSettlement(client, { month: bp.month, year: bp.year, balanceBefore: botanicosBalance, timestamp });
         await archiveEntries(client, activeBotanicos.map((e) => e.id), bs.id);
         if (botanicosAction === 'postpone') {
           await client.query(
             `insert into ledger_entry (module, amount, description, date, "settlementId", "carryOverSettlementId")
              values ('botanicos', $1, $2, $3, '', $4)`,
-            [botanicosBalance, carryLabel(month, year), timestamp.slice(0, 10), bs.id]
+            [botanicosBalance, carryLabel(bp.month, bp.year), timestamp.slice(0, 10), bs.id]
           );
         }
       }
@@ -319,7 +404,7 @@ const OPERATIONS = {
       const balanceBefore = sumActive(entries, (e) => e.module === 'botanicos');
 
       const now = new Date();
-      const period = previousClosingPeriod(now);
+      const period = periodFromEntries(active, { month: now.getMonth() + 1, year: now.getFullYear() });
       const bs = await createBotanicosSettlement(client, {
         month: period.month, year: period.year, balanceBefore, timestamp: now.toISOString(),
       });

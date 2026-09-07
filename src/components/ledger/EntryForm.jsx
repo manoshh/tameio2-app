@@ -33,10 +33,12 @@ export default function EntryForm({ module, person: fixedPerson, onAdd }) {
     setTouched(true);
     if (!amountValid || !descriptionValid) return;
 
+    const isBotanicosTransfer = direction === 'botanicos_owes_person' || direction === 'person_owes_botanicos';
     await onAdd({
       module,
       person: isPerson ? person : undefined,
       amount: direction === 'paid_in' ? val : -val,
+      transferDirection: isBotanicosTransfer ? direction : undefined,
       description: description.trim(),
       date,
     });
@@ -69,6 +71,9 @@ export default function EntryForm({ module, person: fixedPerson, onAdd }) {
             ))}
           </SelectContent>
         </Select>
+        {(direction === 'botanicos_owes_person' || direction === 'person_owes_botanicos') && (
+          <p className="text-xs text-stone-500">Θα δημιουργηθεί αυτόματη εγγραφή και στον Βοτανικό.</p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label>Ποσό (€)</Label>

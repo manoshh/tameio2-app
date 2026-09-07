@@ -15,7 +15,7 @@ export const ENTITIES = {
   },
   LedgerEntry: {
     table: 'ledger_entry',
-    columns: ['module', 'person', 'amount', 'description', 'date', 'settlementId', 'carryOverSettlementId'],
+    columns: ['module', 'person', 'amount', 'description', 'date', 'settlementId', 'carryOverSettlementId', 'transferId'],
     numeric: ['amount'],
     defaultSort: '-date',
   },

@@ -70,7 +70,17 @@ export default function Treasury() {
     .filter((a) => a.entries.length > 0);
 
   const addEntry = async (data) => {
-    await db.entities.LedgerEntry.create({ ...data, settlementId: '', carryOverSettlementId: '' });
+    if (data.transferDirection) {
+      await settlementsApi.createBotanicosTransfer({
+        person: data.person,
+        direction: data.transferDirection,
+        amount: Math.abs(data.amount),
+        description: data.description,
+        date: data.date,
+      });
+    } else {
+      await db.entities.LedgerEntry.create({ ...data, settlementId: '', carryOverSettlementId: '' });
+    }
     toast({ title: 'Η εγγραφή προστέθηκε' });
     await load();
   };
@@ -79,17 +89,16 @@ export default function Treasury() {
     const entry = pendingDelete;
     setPendingDelete(null);
     if (!entry || entry.settlementId) return;
-    await db.entities.LedgerEntry.delete(entry.id);
+    await settlementsApi.deleteLedgerEntry(entry.id);
     toast({ title: 'Η εγγραφή διαγράφηκε' });
     await load();
   };
 
   const zeroOut = async () => {
     setZeroOpen(false);
-    const where = isPerson
-      ? { module: 'person', person: selected, settlementId: '' }
-      : { module: 'botanicos', settlementId: '' };
-    await db.entities.LedgerEntry.deleteMany(where);
+    await settlementsApi.zeroLedgerEntries(isPerson
+      ? { module: 'person', person: selected }
+      : { module: 'botanicos' });
     toast({ title: 'Οι εγγραφές διαγράφηκαν' });
     await load();
   };
@@ -190,7 +199,9 @@ export default function Treasury() {
         open={!!pendingDelete}
         onOpenChange={(o) => !o && setPendingDelete(null)}
         title="Διαγραφή εγγραφής;"
-        description="Η επίδραση της εγγραφής στο υπόλοιπο θα αναιρεθεί."
+        description={pendingDelete?.transferId
+          ? 'Θα διαγραφεί και η συνδεδεμένη αυτόματη εγγραφή.'
+          : 'Η επίδραση της εγγραφής στο υπόλοιπο θα αναιρεθεί.'}
         confirmText="Διαγραφή" destructive onConfirm={confirmDelete}
       />
       <ConfirmDialog
