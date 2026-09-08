@@ -18,6 +18,7 @@ export const ENTITIES = {
     columns: ['module', 'person', 'amount', 'description', 'date', 'settlementId', 'carryOverSettlementId', 'transferId'],
     numeric: ['amount'],
     defaultSort: '-date',
+    secondarySort: '-created_date',
   },
   Settlement: {
     table: 'settlement',
@@ -62,7 +63,18 @@ export function parseSort(entity, sort) {
   const raw = sort || entity.defaultSort;
   const desc = raw.startsWith('-');
   const column = assertColumn(entity, desc ? raw.slice(1) : raw);
-  return `"${column}" ${desc ? 'desc' : 'asc'}`;
+  const primary = `"${column}" ${desc ? 'desc' : 'asc'}`;
+
+  // Οι εγγραφές ταμείου συχνά έχουν την ίδια ημερολογιακή ημερομηνία. Χωρίς
+  // δεύτερο κριτήριο η Postgres μπορεί να τις επιστρέψει σε οποιαδήποτε σειρά,
+  // οπότε μια νέα αυτόματη εγγραφή εμφανίζεται ανάμεσα σε παλιότερες. Ο χρόνος
+  // δημιουργίας κρατά σταθερά τις νεότερα καταχωρισμένες επάνω στην ίδια μέρα.
+  const secondaryRaw = entity.secondarySort;
+  if (!secondaryRaw) return primary;
+  const secondaryDesc = secondaryRaw.startsWith('-');
+  const secondaryColumn = assertColumn(entity, secondaryDesc ? secondaryRaw.slice(1) : secondaryRaw);
+  if (secondaryColumn === column) return primary;
+  return `${primary}, "${secondaryColumn}" ${secondaryDesc ? 'desc' : 'asc'}`;
 }
 
 // Η Postgres επιστρέφει numeric ως string· η εφαρμογή κάνει αριθμητική πάνω
