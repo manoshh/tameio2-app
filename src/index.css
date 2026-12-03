@@ -79,32 +79,6 @@
   }
 }
 
-@layer components {
-  .scanner-icon-button {
-    @apply w-11 h-11 rounded-full bg-black/45 backdrop-blur grid place-items-center text-white active:scale-95 transition;
-  }
-  .scanner-tab {
-    @apply flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm text-white/70 transition;
-  }
-  .scanner-tab-active {
-    @apply bg-white text-stone-950 shadow;
-  }
-  .scanner-frame {
-    border-radius: 1.25rem;
-    box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.28);
-  }
-  .scanner-corner {
-    @apply absolute w-12 h-12 border-emerald-400;
-  }
-  .scanner-shutter {
-    @apply w-20 h-20 rounded-full bg-white text-emerald-700 border-[6px] border-white/40 ring-4 ring-white/60 grid place-items-center mx-auto shadow-2xl active:scale-95 transition;
-    background-clip: padding-box;
-  }
-  .supplier-input {
-    @apply flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
-  }
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;

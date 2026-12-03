@@ -43,9 +43,6 @@ src/
 
    - `DATABASE_URL`: το pooled connection string από το Neon dashboard.
    - `SESSION_SECRET`: φτιάξ' το με `openssl rand -base64 32`.
-   - `OPENAI_API_KEY`: χρησιμοποιείται μόνο για την προσωρινή αναγνώριση
-     παραστατικών. Οι φωτογραφίες στέλνονται με `store: false` και δεν
-     αποθηκεύονται από την εφαρμογή.
 
 3. Δημιουργία των πινάκων:
 

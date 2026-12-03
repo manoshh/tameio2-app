@@ -82,13 +82,6 @@ export const settlements = {
   zeroLedgerEntries: (args) => rpc('/api/settlements', { op: 'zeroLedgerEntries', args }),
 };
 
-export const suppliers = {
-  list: () => rpc('/api/suppliers', { op: 'list' }),
-  recordMovement: (args) => rpc('/api/suppliers', { op: 'recordMovement', args }),
-  recordMovements: (movements) => rpc('/api/suppliers', { op: 'recordMovements', args: { movements } }),
-  scan: (image) => rpc('/api/invoice-scan', { image }),
-};
-
 export const auth = {
   status: () => rpc('/api/auth', { op: 'status' }),
   setup: (password, recoveryEmail) => rpc('/api/auth', { op: 'setup', args: { password, recoveryEmail } }),
