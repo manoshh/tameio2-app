@@ -11,6 +11,7 @@ import Layout from '@/components/Layout';
 import Treasury from '@/pages/Treasury';
 import Close from '@/pages/Close';
 import ResetPassword from '@/pages/ResetPassword';
+import Suppliers from '@/pages/Suppliers';
 import { settlements } from '@/api/client';
 
 function App() {
@@ -25,6 +26,7 @@ function App() {
                 να συνδεθεί. */}
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route element={<Gate />}>
+              <Route path="/suppliers" element={<Suppliers />} />
               <Route element={<Layout />}>
                 <Route path="/" element={<Treasury />} />
                 <Route path="/close" element={<Close />} />

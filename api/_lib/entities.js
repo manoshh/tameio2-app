@@ -42,6 +42,26 @@ export const ENTITIES = {
     numeric: ['month', 'year', 'balanceBefore'],
     defaultSort: '-timestamp',
   },
+  Supplier: {
+    table: 'supplier',
+    columns: ['code', 'name', 'vat', 'expectsPrintedBalance'],
+    numeric: [],
+    defaultSort: 'name',
+  },
+  SupplierMovement: {
+    table: 'supplier_movement',
+    columns: [
+      'supplierId', 'type', 'amount', 'signedAmount', 'documentNumber', 'documentDate',
+      'reportedPreviousBalance', 'balanceBefore', 'balanceAfter', 'reconciliationDifference',
+      'externalId', 'source', 'notes',
+    ],
+    numeric: [
+      'amount', 'signedAmount', 'reportedPreviousBalance', 'balanceBefore',
+      'balanceAfter', 'reconciliationDifference',
+    ],
+    defaultSort: '-documentDate',
+    secondarySort: '-created_date',
+  },
 };
 
 export function getEntity(name) {

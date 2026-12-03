@@ -12,7 +12,7 @@ import SettingsButton from '@/components/SettingsButton';
 import EntryForm from '@/components/ledger/EntryForm';
 import EntryList from '@/components/ledger/EntryList';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { RotateCcw, ChevronRight, Undo2, ArrowRight } from 'lucide-react';
+import { RotateCcw, ChevronRight, Undo2, ArrowRight, ScanLine } from 'lucide-react';
 
 const PARTIES = ['manos', 'eirini', 'botanicos'];
 
@@ -129,7 +129,12 @@ export default function Treasury() {
 
   return (
     <div>
-      <PageHeader title="Ταμείο" subtitle="Υπόλοιπα, εγγραφές και αρχείο ανά πρόσωπο" action={<SettingsButton />} />
+      <PageHeader title="Ταμείο" subtitle="Υπόλοιπα, εγγραφές και αρχείο ανά πρόσωπο" action={(
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => navigate('/suppliers')}><ScanLine size={16} className="mr-1.5" />Τιμολόγια</Button>
+          <SettingsButton />
+        </div>
+      )} />
 
       {/* 4 κάρτες: 2×2 σε mobile, 4 σε σειρά σε desktop. Οι τρεις πρώτες
           επιλέγονται — η επιλεγμένη ορίζει τι φαίνεται από κάτω. */}
